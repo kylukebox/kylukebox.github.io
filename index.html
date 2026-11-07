@@ -5,24 +5,32 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>kyluke.box</title>
     <style>
+      /* Page layout, default typeface, and fallback background color. */
       body {
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         display: flex;
         justify-content: center;
         align-items: center;
-        height: 100vh;
+        min-height: 100vh;
         margin: 0;
         background-color: #28bf53;
         color: #f8fafc;
+        transition: background-color 1.5s ease;
       }
+
+      /* Centers the text and adds space around it. */
       .container {
         text-align: center;
         padding: 2rem;
       }
+
+      /* Main heading: "Hey!" */
       h1 {
         font-size: 2.5rem;
         margin-bottom: 0.5rem;
       }
+
+      /* Secondary message: "brb" */
       p {
         color: #f8fafc;
       }
@@ -33,5 +41,99 @@
       <h1>Hey!</h1>
       <p>brb</p>
     </div>
+
+    <script>
+      // Fixed weather location: 997 Millersburg Road, Paris, Kentucky.
+      // The visitor is not asked to share their location.
+      const weatherLatitude = 38.2314;
+      const weatherLongitude = -84.2252;
+
+      // Choose a green based on the visitor's local time of day.
+      function getTimeOfDayGreen() {
+        const hour = new Date().getHours();
+
+        if (hour < 6 || hour >= 20) return "#153526"; // Night
+        if (hour < 10) return "#347747";              // Morning
+        if (hour < 17) return "#28bf53";              // Day
+        return "#365e3f";                             // Evening
+      }
+
+      // Convert a hex color to RGB components.
+      function hexToRgb(hex) {
+        return hex.match(/[0-9a-f]{2}/gi).map(value => parseInt(value, 16));
+      }
+
+      // Blend the time-based green toward a muted green as cloud cover increases.
+      function blendForClouds(sunnyColor, cloudPercent) {
+        const cloudyColor = hexToRgb("#536b58");
+        const sunny = hexToRgb(sunnyColor);
+        const amount = Math.max(0, Math.min(100, cloudPercent)) / 100;
+
+        return "#" + sunny.map((channel, index) => {
+          const blended = Math.round(channel + (cloudyColor[index] - channel) * amount);
+          return blended.toString(16).padStart(2, "0");
+        }).join("");
+      }
+
+      // Translate NOAA/NWS cloud-layer descriptions into approximate cloudiness.
+      function getCloudPercent(cloudLayers) {
+        const coverage = {
+          CLR: 0,
+          SKC: 0,
+          FEW: 20,
+          SCT: 45,
+          BKN: 75,
+          OVC: 100,
+          VV: 100
+        };
+
+        if (!Array.isArray(cloudLayers)) return null;
+        if (cloudLayers.length === 0) return 0;
+
+        return Math.max(...cloudLayers.map(layer => coverage[layer.amount] ?? 0));
+      }
+
+      // Ask NOAA/NWS for the observation station nearest the fixed weather location,
+      // then use its latest reported cloud layers to set the page background.
+      async function updateBackgroundFromWeather() {
+        try {
+          const pointsResponse = await fetch(
+            `https://api.weather.gov/points/${weatherLatitude},${weatherLongitude}`,
+            { headers: { Accept: "application/geo+json" } }
+          );
+          if (!pointsResponse.ok) throw new Error("Could not retrieve NWS location data");
+
+          const pointData = await pointsResponse.json();
+          const stationsUrl = pointData.properties?.observationStations;
+          if (!stationsUrl) throw new Error("NWS did not provide an observation-stations URL");
+
+          const stationsResponse = await fetch(stationsUrl, {
+            headers: { Accept: "application/geo+json" }
+          });
+          if (!stationsResponse.ok) throw new Error("Could not retrieve NWS stations");
+
+          const stationsData = await stationsResponse.json();
+          const nearestStation = stationsData.features?.[0]?.properties?.stationIdentifier;
+          if (!nearestStation) throw new Error("No nearby NWS observation station was found");
+
+          const observationResponse = await fetch(
+            `https://api.weather.gov/stations/${nearestStation}/observations/latest`,
+            { headers: { Accept: "application/geo+json" } }
+          );
+          if (!observationResponse.ok) throw new Error("Could not retrieve the latest observation");
+
+          const observationData = await observationResponse.json();
+          const clouds = getCloudPercent(observationData.properties?.cloudLayers);
+          if (clouds === null) throw new Error("Cloud cover was not included in the observation");
+
+          document.body.style.backgroundColor = blendForClouds(getTimeOfDayGreen(), clouds);
+        } catch (error) {
+          // Keep the CSS fallback green if the NWS service is unavailable.
+          console.warn("Could not update the background from NOAA/NWS weather:", error);
+        }
+      }
+
+      updateBackgroundFromWeather();
+    </script>
   </body>
 </html>
