@@ -14,9 +14,17 @@
       flex-direction: column;
       font-family: system-ui, -apple-system, sans-serif;
     }
-    iframe {
+    .frame-wrap {
       flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+    .frame-wrap iframe {
+      position: absolute;
+      top: 0;
+      left: 0;
       width: 100%;
+      height: calc(100% + 44px); /* pushes Canva's bottom bar past the clip edge */
       border: 0;
       display: block;
     }
@@ -31,6 +39,7 @@
   </style>
 </head>
 <body>
+  <div class="frame-wrap">
   <iframe
     src="https://www.canva.com/design/DAHd36ZKUXI/ULBadJNiJ5oHlNpwkjRWBQ/view?embed"
     allowfullscreen
